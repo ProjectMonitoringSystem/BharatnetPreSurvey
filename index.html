@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BharatNet Pre-Survey Form (CSC VLE)</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; }
+    .topbar { background: #1e1b4b; color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .container { max-width: 960px; margin: 20px auto; padding: 0 14px 40px; }
+    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; border: 1px solid #cbd5e1; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
+    input, select { width: 100%; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    .btn { border: none; border-radius: 8px; padding: 11px 16px; font-weight: 700; cursor: pointer; font-size: 14px; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-success { background: #059669; color: #fff; }
+    .btn-warn { background: #d97706; color: #fff; }
+    .item-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 12px; background: #f8fafc; }
+    .preview { width: 180px; height: 120px; object-fit: cover; border-radius: 8px; margin-top: 8px; border: 1px solid #94a3b8; display: none; }
+    .hidden { display: none !important; }
+    .notice { background: #fef3c7; border: 1px solid #f59e0b; color: #78350f; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 8px; }
+    .queue-bar { background: #0f766e; color: #fff; padding: 10px 16px; border-radius: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <h2 style="margin:0;font-size:19px;">📡 BharatNet Pre-Survey Portal</h2>
+    <div style="font-size:12px;color:#c7d2fe;">Camera Watermark • Offline Queue • IP65 BOX Ready</div>
+  </div>
+  <div id="gpsBadge" style="font-size:12px;background:rgba(255,255,255,0.15);padding:6px 12px;border-radius:20px;">📍 Fetching GPS...</div>
+</div>
+
+<div class="container">
+  <div id="queueBar" class="queue-bar hidden">
+    <span id="queueText">Offline Queue: 0 pending</span>
+    <button class="btn btn-warn" onclick="flushOfflineQueue()">🔄 Sync Offline Queue</button>
+  </div>
+
+  <!-- Step 1: CSC ID Verify -->
+  <div class="card">
+    <h3 style="margin:0 0 10px;">1. VLE Verification</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <input type="text" id="cscId" placeholder="Enter 12-digit CSC ID" style="max-width:280px;">
+      <button class="btn btn-primary" onclick="verifyCsc()">Verify CSC ID</button>
+    </div>
+    <div id="verifyMsg" class="notice hidden"></div>
+  </div>
+
+  <form id="surveyForm" class="hidden" onsubmit="submitSurvey(event)">
+    <!-- Step 2: Basic Details -->
+    <div class="card">
+      <h3 style="margin:0 0 10px;">2. GP & VLE Details</h3>
+      <div class="grid2">
+        <div><label>VLE Name</label><input id="vleName" readonly></div>
+        <div><label>Mobile</label><input id="mobileNumber" required></div>
+        <div><label>Email</label><input id="emailId" type="email"></div>
+        <div><label>District</label><select id="districtName" onchange="onDistrictChange()" required></select></div>
+        <div><label>Block</label><select id="blockName" onchange="onBlockChange()" required></select></div>
+        <div><label>Gram Panchayat</label><select id="gpName" onchange="onGpChange()" required></select></div>
+      </div>
+      <div id="hoInfo" class="notice hidden"></div>
+    </div>
+
+    <!-- Step 3: GPON & AP Equipment -->
+    <div class="card">
+      <h3 style="margin:0 0 10px;">3. GPON & Access Point Equipment (Camera Only + Watermark)</h3>
+      <div id="equipmentContainer"></div>
+    </div>
+
+    <!-- Step 4: FTTH Subscribers -->
+    <div class="card" id="ftthCard">
+      <h3 style="margin:0 0 10px;">4. FTTH Subscribers (1–5)</h3>
+      <div id="ftthContainer"></div>
+    </div>
+
+    <button type="submit" class="btn btn-success" id="submitBtn" style="width:100%;padding:14px;font-size:16px;">✅ Submit Pre-Survey</button>
+  </form>
+</div>
+
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbw0JETvro-L-dN_eUDyuUQavxOA7lr4WtIhqjZbzpXbVH3kN73Gc8-0MX37gVz89F2Hag/exec";
+  const QUEUE_KEY = "bharatnet_offline_queue_v1";
+
+  let masters = [];
+  let mappings = [];
+  let currentGpMeta = { districtCode: "", blockCode: "", gpCode: "", hoApStatus: "", hoFtthStatus: "" };
+  let gps = { lat: "", lng: "" };
+  const photos = {};
+
+  const EQUIP_ITEMS = [
+    { key: "gpon",    label: "GPON Equipment", apOnly: false },
+    { key: "apPole",  label: "AP Pole", apOnly: true },
+    { key: "ap",      label: "Access Point Device", apOnly: true },
+    { key: "solar",   label: "Solar Panel", apOnly: true },
+    { key: "ip65",    label: "IP65 BOX", apOnly: true },
+    { key: "ccu",     label: "CCU Unit", apOnly: true },
+    { key: "battery", label: "Battery Bank", apOnly: true }
+  ];
+
+  window.onload = () => {
+    fetchGps();
+    renderEquipmentUI();
+    renderFtthUI();
+    updateQueueBar();
+    fetchMasters();
+  };
+
+  function fetchGps() {
+    if (!navigator.geolocation) {
+      document.getElementById("gpsBadge").innerText = "📍 GPS Unavailable (Optional)";
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        gps.lat = pos.coords.latitude.toFixed(6);
+        gps.lng = pos.coords.longitude.toFixed(6);
+        document.getElementById("gpsBadge").innerText = `📍 ${gps.lat}, ${gps.lng}`;
+      },
+      () => { document.getElementById("gpsBadge").innerText = "📍 GPS Skipped (Fallback OK)"; },
+      { timeout: 8000 }
+    );
+  }
+
+  async function fetchMasters() {
+    try {
+      const res = await fetch(API_URL + "?action=getMasters");
+      masters = await res.json();
+    } catch (_) {}
+  }
+
+  function renderEquipmentUI() {
+    document.getElementById("equipmentContainer").innerHTML = EQUIP_ITEMS.map(it => `
+      <div class="item-box" id="box_${it.key}">
+        <strong>${it.label}</strong>
+        <div class="grid2" style="margin-top:8px;">
+          <div>
+            <label>Status</label>
+            <select id="${it.key}Status" onchange="toggleItemMode('${it.key}')">
+              <option value="">Select</option>
+              <option value="YES">YES (Photo Required)</option>
+              <option value="NO">NO (Reason Required)</option>
+            </select>
+          </div>
+          <div id="${it.key}PhotoWrap" class="hidden">
+            <label>Live Camera Photo</label>
+            <input type="file" accept="image/*" capture="environment" onchange="handleCameraCapture(event, '${it.key}')">
+            <img id="${it.key}Preview" class="preview">
+          </div>
+          <div id="${it.key}ReasonWrap" class="hidden">
+            <label>Reason (अगर NO है)</label>
+            <input id="${it.key}Reason" placeholder="Equipment Missing / Not Provided">
+          </div>
+        </div>
+      </div>`).join("");
+  }
+
+  function renderFtthUI() {
+    document.getElementById("ftthContainer").innerHTML = [1,2,3,4,5].map(i => `
+      <div class="item-box" id="box_sub${i}">
+        <strong>Subscriber #${i}</strong>
+        <div class="grid2" style="margin-top:8px;">
+          <div><label>ID</label><input id="sub${i}Id" readonly></div>
+          <div><label>Organisation</label><input id="sub${i}Org" readonly></div>
+          <div>
+            <label>Status</label>
+            <select id="sub${i}Status" onchange="toggleItemMode('sub${i}')">
+              <option value="">Select</option>
+              <option value="YES">YES</option>
+              <option value="NO">NO</option>
+            </select>
+          </div>
+          <div id="sub${i}PhotoWrap" class="hidden">
+            <label>Live Camera Photo</label>
+            <input type="file" accept="image/*" capture="environment" onchange="handleCameraCapture(event, 'sub${i}')">
+            <img id="sub${i}Preview" class="preview">
+          </div>
+          <div id="sub${i}ReasonWrap" class="hidden">
+            <label>Reason</label>
+            <input id="sub${i}Reason" placeholder="Reason if NO">
+          </div>
+        </div>
+      </div>`).join("");
+  }
+
+  function toggleItemMode(key) {
+    const val = document.getElementById(key + "Status").value;
+    document.getElementById(key + "PhotoWrap").classList.toggle("hidden", val !== "YES");
+    document.getElementById(key + "ReasonWrap").classList.toggle("hidden", val !== "NO");
+  }
+
+  // Compress + Watermark on client side
+  function handleCameraCapture(e, key) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1024;
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        // Burn watermark
+        const gp = document.getElementById("gpName").value || "GP";
+        const csc = document.getElementById("cscId").value || "CSC";
+        const stamp = `${gp} | CSC:${csc} | ${new Date().toLocaleString("en-IN")}`;
+        ctx.fillStyle = "rgba(15,23,42,0.72)";
+        ctx.fillRect(0, canvas.height - 34, canvas.width, 34);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 15px sans-serif";
+        ctx.fillText(stamp, 12, canvas.height - 11);
+
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        photos[key + "Photo"] = dataUrl;
+        const prev = document.getElementById(key + "Preview");
+        prev.src = dataUrl;
+        prev.style.display = "block";
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function verifyCsc() {
+    const cscId = document.getElementById("cscId").value.replace(/[^0-9]/g, "").trim();
+    const msg = document.getElementById("verifyMsg");
+    msg.classList.remove("hidden");
+    msg.innerText = "Verifying...";
+
+    const res = await fetch(`${API_URL}?action=getVleDetails&cscId=${encodeURIComponent(cscId)}`);
+    const data = await res.json();
+    if (!data.success) { msg.innerText = data.message; return; }
+    if (data.allSubmitted) { msg.innerText = "✅ आपके सभी mapped GPs का survey submit हो चुका है।"; return; }
+
+    msg.innerText = `✅ Verified: ${data.vleName} | Pending GPs: ${data.pendingCount}`;
+    document.getElementById("vleName").value = data.vleName || "";
+    document.getElementById("mobileNumber").value = data.vleMobile || "";
+    mappings = data.mappings || [];
+
+    const dists = [...new Set(mappings.map(m => m.district))];
+    document.getElementById("districtName").innerHTML = dists.map(d => `<option value="${d}">${d}</option>`).join("");
+    onDistrictChange();
+    document.getElementById("surveyForm").classList.remove("hidden");
+  }
+
+  function onDistrictChange() {
+    const d = document.getElementById("districtName").value;
+    const blocks = [...new Set(mappings.filter(m => m.district === d).map(m => m.block))];
+    document.getElementById("blockName").innerHTML = blocks.map(b => `<option value="${b}">${b}</option>`).join("");
+    onBlockChange();
+  }
+
+  function onBlockChange() {
+    const d = document.getElementById("districtName").value;
+    const b = document.getElementById("blockName").value;
+    const gpsList = mappings.filter(m => m.district === d && m.block === b).map(m => m.gpName);
+    document.getElementById("gpName").innerHTML = gpsList.map(g => `<option value="${g}">${g}</option>`).join("");
+    onGpChange();
+  }
+
+  function onGpChange() {
+    const d = document.getElementById("districtName").value;
+    const b = document.getElementById("blockName").value;
+    const g = document.getElementById("gpName").value;
+    const m = masters.find(x =>
+      String(x["DISTRICT"] || "").trim().toLowerCase() === d.toLowerCase() &&
+      String(x["BLOCK"] || "").trim().toLowerCase() === b.toLowerCase() &&
+      String(x["GRAMPANCHAYAT NAME"] || "").trim().toLowerCase() === g.toLowerCase()
+    ) || {};
+
+    currentGpMeta = {
+      districtCode: m["DISTRICT CODE"] || "",
+      blockCode: m["BLOCK CODE"] || "",
+      gpCode: m["GRAMPANCHAYAT CODE"] || "",
+      hoApStatus: String(m["ACCESS POINT STATUS"] || "").trim().toUpperCase(),
+      hoFtthStatus: String(m["FTTH STATUS"] || "").trim().toUpperCase()
+    };
+
+    const hoBox = document.getElementById("hoInfo");
+    hoBox.classList.remove("hidden");
+    hoBox.innerText = `HO Baseline — AP: ${currentGpMeta.hoApStatus || "N/A"} | FTTH: ${currentGpMeta.hoFtthStatus || "N/A"}`;
+
+    const apDisabled = currentGpMeta.hoApStatus === "NOT INSTALLED";
+    EQUIP_ITEMS.filter(x => x.apOnly).forEach(it => {
+      document.getElementById("box_" + it.key).classList.toggle("hidden", apDisabled);
+    });
+
+    const ftDisabled = currentGpMeta.hoFtthStatus === "NOT INSTALLED";
+    document.getElementById("ftthCard").classList.toggle("hidden", ftDisabled);
+    for (let i = 1; i <= 5; i++) {
+      document.getElementById(`sub${i}Id`).value = m[`SUBSCRIBER ID - ${i}`] || "";
+      document.getElementById(`sub${i}Org`).value = m[`ORGANISATION - TYPE ${i}`] || "";
+    }
+  }
+
+  function buildPayload() {
+    const p = {
+      cscId: document.getElementById("cscId").value.trim(),
+      vleName: document.getElementById("vleName").value.trim(),
+      mobileNumber: document.getElementById("mobileNumber").value.trim(),
+      emailId: document.getElementById("emailId").value.trim(),
+      latitude: gps.lat,
+      longitude: gps.lng,
+      districtName: document.getElementById("districtName").value,
+      districtCode: currentGpMeta.districtCode,
+      blockName: document.getElementById("blockName").value,
+      blockCode: currentGpMeta.blockCode,
+      gpName: document.getElementById("gpName").value,
+      gpCode: currentGpMeta.gpCode,
+      hoApStatus: currentGpMeta.hoApStatus,
+      hoFtthStatus: currentGpMeta.hoFtthStatus,
+      gponStatus: document.getElementById("gponStatus").value,
+      gponPhoto: photos.gponPhoto || "",
+      gponReason: document.getElementById("gponReason").value.trim(),
+      apPoleStatus: document.getElementById("apPoleStatus").value,
+      apPolePhoto: photos.apPolePhoto || "",
+      apPoleReason: document.getElementById("apPoleReason").value.trim(),
+      apStatus: document.getElementById("apStatus").value,
+      apPhoto: photos.apPhoto || "",
+      apReason: document.getElementById("apReason").value.trim(),
+      solarStatus: document.getElementById("solarStatus").value,
+      solarPhoto: photos.solarPhoto || "",
+      solarReason: document.getElementById("solarReason").value.trim(),
+      ip65Status: document.getElementById("ip65Status").value,
+      ip65Photo: photos.ip65Photo || "",
+      ip65Reason: document.getElementById("ip65Reason").value.trim(),
+      ccuStatus: document.getElementById("ccuStatus").value,
+      ccuPhoto: photos.ccuPhoto || "",
+      ccuReason: document.getElementById("ccuReason").value.trim(),
+      batteryStatus: document.getElementById("batteryStatus").value,
+      batteryPhoto: photos.batteryPhoto || "",
+      batteryReason: document.getElementById("batteryReason").value.trim()
+    };
+    for (let i = 1; i <= 5; i++) {
+      p[`sub${i}Id`] = document.getElementById(`sub${i}Id`).value;
+      p[`sub${i}Org`] = document.getElementById(`sub${i}Org`).value;
+      p[`sub${i}Status`] = document.getElementById(`sub${i}Status`).value;
+      p[`sub${i}Photo`] = photos[`sub${i}Photo`] || "";
+      p[`sub${i}Reason`] = document.getElementById(`sub${i}Reason`).value.trim();
+    }
+    return p;
+  }
+
+  async function submitSurvey(e) {
+    e.preventDefault();
+    const payload = buildPayload();
+    const btn = document.getElementById("submitBtn");
+    btn.disabled = true;
+    btn.innerText = "⏳ Submitting...";
+
+    try {
+      const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "Failed");
+      alert("✅ Survey Saved Successfully!");
+      location.reload();
+    } catch (err) {
+      saveToOfflineQueue(payload);
+      alert("⚠️ Network issue — Survey Offline Queue me save ho gaya hai. Signal aane par Sync karein.");
+      btn.disabled = false;
+      btn.innerText = "✅ Submit Pre-Survey";
+    }
+  }
+
+  function getQueue() {
+    try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch (_) { return []; }
+  }
+  function saveToOfflineQueue(payload) {
+    const q = getQueue();
+    q.push(payload);
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+    updateQueueBar();
+  }
+  function updateQueueBar() {
+    const q = getQueue();
+    document.getElementById("queueBar").classList.toggle("hidden", q.length === 0);
+    document.getElementById("queueText").innerText = `Offline Queue: ${q.length} pending survey(s)`;
+  }
+  async function flushOfflineQueue() {
+    const q = getQueue();
+    const remaining = [];
+    for (const item of q) {
+      try {
+        const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(item) });
+        const data = await res.json();
+        if (!data.success) remaining.push(item);
+      } catch (_) { remaining.push(item); }
+    }
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
+    updateQueueBar();
+    alert(`Sync complete. Remaining pending: ${remaining.length}`);
+  }
+</script>
+</body>
+</html>
