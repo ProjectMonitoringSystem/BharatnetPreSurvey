@@ -23,8 +23,6 @@
     .hidden { display: none !important; }
     .notice { background: #fef3c7; border: 1px solid #f59e0b; color: #78350f; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 8px; }
     .queue-bar { background: #0f766e; color: #fff; padding: 10px 16px; border-radius: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-    /* Live Camera Modal */
     .cam-modal { position: fixed; inset: 0; background: rgba(15,23,42,0.88); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 14px; }
     .cam-box { background: #0f172a; color: #fff; width: 100%; max-width: 560px; border-radius: 14px; padding: 14px; border: 1px solid #334155; }
     video { width: 100%; max-height: 62vh; border-radius: 10px; background: #000; object-fit: cover; }
@@ -45,7 +43,6 @@
     <button type="button" class="btn btn-warn" onclick="flushOfflineQueue()">🔄 Sync Offline Queue</button>
   </div>
 
-  <!-- 1. CSC ID Verification -->
   <div class="card">
     <h3 style="margin:0 0 10px;">1. VLE Verification</h3>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -56,7 +53,6 @@
   </div>
 
   <form id="surveyForm" class="hidden" onsubmit="submitSurvey(event)">
-    <!-- 2. GP & VLE Details -->
     <div class="card">
       <h3 style="margin:0 0 10px;">2. GP & VLE Details</h3>
       <div class="grid2">
@@ -70,19 +66,16 @@
       <div id="hoInfo" class="notice hidden"></div>
     </div>
 
-    <!-- 3. Separate GPON Survey -->
     <div class="card" id="gponCard">
       <h3 style="margin:0 0 10px;">3. GPON Equipment Survey (Separate)</h3>
       <div id="gponContainer"></div>
     </div>
 
-    <!-- 4. Access Point Survey (Hidden if HO AP Status = NOT INSTALLED) -->
     <div class="card" id="apCard">
       <h3 style="margin:0 0 10px;">4. Access Point Equipment Survey (Pole, AP, Solar, IP65 BOX, CCU, Battery)</h3>
       <div id="apContainer"></div>
     </div>
 
-    <!-- 5. FTTH Subscribers Survey (Hidden if HO FTTH Status = NOT INSTALLED) -->
     <div class="card" id="ftthCard">
       <h3 style="margin:0 0 10px;">5. FTTH Subscribers Survey (1–5)</h3>
       <div id="ftthContainer"></div>
@@ -92,7 +85,6 @@
   </form>
 </div>
 
-<!-- Live Camera Capture Modal (No gallery upload) -->
 <div id="camModal" class="cam-modal hidden">
   <div class="cam-box">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -123,10 +115,7 @@
     "Other (अन्य कारण)"
   ];
 
-  const GPON_ITEMS = [
-    { key: "gpon", label: "GPON Equipment" }
-  ];
-
+  const GPON_ITEMS = [{ key: "gpon", label: "GPON Equipment" }];
   const AP_ITEMS = [
     { key: "apPole",  label: "AP Pole" },
     { key: "ap",      label: "Access Point Device" },
@@ -142,6 +131,9 @@
   const photos = {};
   let activeCamKey = null, activeCamLabel = "", camStream = null;
 
+  const norm = v => String(v || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const cleanCode = v => { const s = String(v || "").trim(); return s.endsWith(".0") ? s.slice(0, -2) : s; };
+
   window.onload = () => {
     fetchGps();
     document.getElementById("gponContainer").innerHTML = GPON_ITEMS.map(itemHtml).join("");
@@ -152,8 +144,7 @@
   };
 
   function reasonOptionsHtml() {
-    return `<option value="">-- Reason चुनें --</option>` +
-      REASONS_9.map(r => `<option value="${r}">${r}</option>`).join("");
+    return `<option value="">-- Reason चुनें --</option>` + REASONS_9.map(r => `<option value="${r}">${r}</option>`).join("");
   }
 
   function itemHtml(it) {
@@ -251,18 +242,12 @@
 
     const video = document.getElementById("camVideo");
     try {
-      camStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: "environment" } },
-        audio: false
-      });
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: "environment" } }, audio: false });
     } catch (_) {
       try {
-        camStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-          audio: false
-        });
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
       } catch (err) {
-        document.getElementById("camErr").innerText = "Camera permission/access error: " + err.message;
+        document.getElementById("camErr").innerText = "Camera access error: " + err.message;
         return;
       }
     }
@@ -272,7 +257,6 @@
   function captureFrame() {
     const video = document.getElementById("camVideo");
     if (!video.videoWidth) return;
-
     const maxW = 1024;
     const scale = Math.min(1, maxW / video.videoWidth);
     const canvas = document.createElement("canvas");
@@ -292,7 +276,6 @@
 
     const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
     photos[activeCamKey + "Photo"] = dataUrl;
-
     const prev = document.getElementById(activeCamKey + "Preview");
     prev.src = dataUrl;
     prev.style.display = "block";
@@ -301,34 +284,21 @@
   }
 
   function closeCamera() {
-    if (camStream) {
-      camStream.getTracks().forEach(t => t.stop());
-      camStream = null;
-    }
+    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
     document.getElementById("camModal").classList.add("hidden");
   }
 
   function fetchGps() {
-    if (!navigator.geolocation) {
-      document.getElementById("gpsBadge").innerText = "📍 GPS Unavailable";
-      return;
-    }
+    if (!navigator.geolocation) { document.getElementById("gpsBadge").innerText = "📍 GPS Unavailable"; return; }
     navigator.geolocation.getCurrentPosition(
-      pos => {
-        gps.lat = pos.coords.latitude.toFixed(6);
-        gps.lng = pos.coords.longitude.toFixed(6);
-        document.getElementById("gpsBadge").innerText = `📍 ${gps.lat}, ${gps.lng}`;
-      },
+      pos => { gps.lat = pos.coords.latitude.toFixed(6); gps.lng = pos.coords.longitude.toFixed(6); document.getElementById("gpsBadge").innerText = `📍 ${gps.lat}, ${gps.lng}`; },
       () => { document.getElementById("gpsBadge").innerText = "📍 GPS Skipped"; },
       { timeout: 8000 }
     );
   }
 
   async function fetchMasters() {
-    try {
-      const res = await fetch(API_URL + "?action=getMasters");
-      masters = await res.json();
-    } catch (_) {}
+    try { const res = await fetch(API_URL + "?action=getMasters"); masters = await res.json(); } catch (_) {}
   }
 
   async function verifyCsc() {
@@ -341,6 +311,8 @@
     const data = await res.json();
     if (!data.success) { msg.innerText = data.message; return; }
     if (data.allSubmitted) { msg.innerText = "✅ आपके सभी mapped GPs का survey submit हो चुका है।"; return; }
+
+    if (!masters.length) await fetchMasters();
 
     msg.innerText = `✅ Verified: ${data.vleName} | Pending GPs: ${data.pendingCount}`;
     document.getElementById("vleName").value = data.vleName || "";
@@ -373,22 +345,22 @@
     const b = document.getElementById("blockName").value;
     const g = document.getElementById("gpName").value;
     const m = masters.find(x =>
-      String(x["DISTRICT"] || "").trim().toLowerCase() === d.toLowerCase() &&
-      String(x["BLOCK"] || "").trim().toLowerCase() === b.toLowerCase() &&
-      String(x["GRAMPANCHAYAT NAME"] || "").trim().toLowerCase() === g.toLowerCase()
+      norm(x["DISTRICT"]) === norm(d) &&
+      norm(x["BLOCK"]) === norm(b) &&
+      norm(x["GRAMPANCHAYAT NAME"]) === norm(g)
     ) || {};
 
     currentGpMeta = {
-      districtCode: m["DISTRICT CODE"] || "",
-      blockCode: m["BLOCK CODE"] || "",
-      gpCode: m["GRAMPANCHAYAT CODE"] || "",
+      districtCode: cleanCode(m["DISTRICT CODE"]),
+      blockCode: cleanCode(m["BLOCK CODE"]),
+      gpCode: cleanCode(m["GRAMPANCHAYAT CODE"]),
       hoApStatus: String(m["ACCESS POINT STATUS"] || "").trim().toUpperCase(),
       hoFtthStatus: String(m["FTTH STATUS"] || "").trim().toUpperCase()
     };
 
     const hoBox = document.getElementById("hoInfo");
     hoBox.classList.remove("hidden");
-    hoBox.innerText = `HO Baseline — AP: ${currentGpMeta.hoApStatus || "N/A"} | FTTH: ${currentGpMeta.hoFtthStatus || "N/A"}`;
+    hoBox.innerText = `HO Baseline — AP: ${currentGpMeta.hoApStatus || "N/A"} | FTTH: ${currentGpMeta.hoFtthStatus || "N/A"} | GP Code: ${currentGpMeta.gpCode || "N/A"}`;
 
     const apNotInst = currentGpMeta.hoApStatus === "NOT INSTALLED";
     document.getElementById("apCard").classList.toggle("hidden", apNotInst);
@@ -397,11 +369,11 @@
     document.getElementById("ftthCard").classList.toggle("hidden", ftNotInst);
 
     for (let i = 1; i <= 5; i++) {
-      const idVal = m[`SUBSCRIBER ID - ${i}`] || "";
-      const orgVal = m[`ORGANISATION - TYPE ${i}`] || "";
+      const idVal = cleanCode(m[`SUBSCRIBER ID - ${i}`]);
+      const orgVal = String(m[`ORGANISATION - TYPE ${i}`] || "").trim();
       document.getElementById(`sub${i}Id`).value = idVal;
       document.getElementById(`sub${i}Org`).value = orgVal;
-      document.getElementById(`box_sub${i}`).classList.toggle("hidden", ftNotInst || !String(orgVal).trim());
+      document.getElementById(`box_sub${i}`).classList.toggle("hidden", ftNotInst || !orgVal);
     }
   }
 
@@ -426,8 +398,7 @@
       vleName: document.getElementById("vleName").value.trim(),
       mobileNumber: document.getElementById("mobileNumber").value.trim(),
       emailId: document.getElementById("emailId").value.trim(),
-      latitude: gps.lat,
-      longitude: gps.lng,
+      latitude: gps.lat, longitude: gps.lng,
       districtName: document.getElementById("districtName").value,
       districtCode: currentGpMeta.districtCode,
       blockName: document.getElementById("blockName").value,
@@ -436,27 +407,13 @@
       gpCode: currentGpMeta.gpCode,
       hoApStatus: currentGpMeta.hoApStatus,
       hoFtthStatus: currentGpMeta.hoFtthStatus,
-      gponStatus: document.getElementById("gponStatus").value,
-      gponPhoto: photos.gponPhoto || "",
-      gponReason: getReasonValue("gpon"),
-      apPoleStatus: document.getElementById("apPoleStatus").value,
-      apPolePhoto: photos.apPolePhoto || "",
-      apPoleReason: getReasonValue("apPole"),
-      apStatus: document.getElementById("apStatus").value,
-      apPhoto: photos.apPhoto || "",
-      apReason: getReasonValue("ap"),
-      solarStatus: document.getElementById("solarStatus").value,
-      solarPhoto: photos.solarPhoto || "",
-      solarReason: getReasonValue("solar"),
-      ip65Status: document.getElementById("ip65Status").value,
-      ip65Photo: photos.ip65Photo || "",
-      ip65Reason: getReasonValue("ip65"),
-      ccuStatus: document.getElementById("ccuStatus").value,
-      ccuPhoto: photos.ccuPhoto || "",
-      ccuReason: getReasonValue("ccu"),
-      batteryStatus: document.getElementById("batteryStatus").value,
-      batteryPhoto: photos.batteryPhoto || "",
-      batteryReason: getReasonValue("battery")
+      gponStatus: document.getElementById("gponStatus").value, gponPhoto: photos.gponPhoto || "", gponReason: getReasonValue("gpon"),
+      apPoleStatus: document.getElementById("apPoleStatus").value, apPolePhoto: photos.apPolePhoto || "", apPoleReason: getReasonValue("apPole"),
+      apStatus: document.getElementById("apStatus").value, apPhoto: photos.apPhoto || "", apReason: getReasonValue("ap"),
+      solarStatus: document.getElementById("solarStatus").value, solarPhoto: photos.solarPhoto || "", solarReason: getReasonValue("solar"),
+      ip65Status: document.getElementById("ip65Status").value, ip65Photo: photos.ip65Photo || "", ip65Reason: getReasonValue("ip65"),
+      ccuStatus: document.getElementById("ccuStatus").value, ccuPhoto: photos.ccuPhoto || "", ccuReason: getReasonValue("ccu"),
+      batteryStatus: document.getElementById("batteryStatus").value, batteryPhoto: photos.batteryPhoto || "", batteryReason: getReasonValue("battery")
     };
     for (let i = 1; i <= 5; i++) {
       p[`sub${i}Id`] = document.getElementById(`sub${i}Id`).value;
@@ -480,11 +437,15 @@
       const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Failed");
-      alert("✅ Survey Saved Successfully!");
+      alert(`✅ Survey Saved Successfully (Row #${data.rowNum})!`);
       location.reload();
-    } catch (_) {
-      saveToOfflineQueue(payload);
-      alert("⚠️ Network issue — Survey Offline Queue me save ho gaya hai.");
+    } catch (err) {
+      if (String(err.message || "").includes("GP row not found")) {
+        alert("❌ " + err.message);
+      } else {
+        saveToOfflineQueue(payload);
+        alert("⚠️ Network issue — Survey Offline Queue me save ho gaya hai.");
+      }
       btn.disabled = false;
       btn.innerText = "✅ Submit Pre-Survey";
     }
