@@ -13,7 +13,7 @@
     .card-rej { border: 2px solid #e11d48; background: #fff1f2; }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
     label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
-    input, select, textarea { width: 100%; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 14px; background: #fff; }
+    input, select { width: 100%; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 14px; background: #fff; }
     .btn { border: none; border-radius: 8px; padding: 10px 15px; font-weight: 700; cursor: pointer; font-size: 13.5px; }
     .btn-primary { background: #2563eb; color: #fff; }
     .btn-success { background: #059669; color: #fff; }
@@ -25,6 +25,7 @@
     .preview { width: 220px; height: 145px; object-fit: cover; border-radius: 8px; margin-top: 8px; border: 1px solid #94a3b8; display: none; }
     .hidden { display: none !important; }
     .notice { background: #fef3c7; border: 1px solid #f59e0b; color: #78350f; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 8px; }
+    .type-pill { font-size: 11px; font-weight: 800; background: #1e1b4b; color: #fff; padding: 2px 8px; border-radius: 5px; margin-right: 6px; }
     .cam-modal { position: fixed; inset: 0; background: rgba(15,23,42,0.88); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 14px; }
     .cam-box { background: #0f172a; color: #fff; width: 100%; max-width: 560px; border-radius: 14px; padding: 14px; border: 1px solid #334155; }
     video { width: 100%; max-height: 62vh; border-radius: 10px; background: #000; object-fit: cover; }
@@ -34,7 +35,7 @@
 <div class="topbar">
   <div>
     <h2 style="margin:0;font-size:19px;">📡 BharatNet Pre-Survey Portal</h2>
-    <div style="font-size:12px;color:#c7d2fe;">Live Camera Only • Rejected Parameter Re-Survey • Additional Comment</div>
+    <div style="font-size:12px;color:#c7d2fe;">Live Camera Only • Rejected Re-Survey with Org & Survey Type • Additional Comment</div>
   </div>
   <div id="gpsBadge" style="font-size:12px;background:rgba(255,255,255,0.15);padding:6px 12px;border-radius:20px;">📍 Fetching GPS...</div>
 </div>
@@ -49,7 +50,7 @@
     <div id="verifyMsg" class="notice hidden"></div>
   </div>
 
-  <!-- Rejected Parameters Re-Survey Section (Sirf usi VLE ko usi parameter ka dikhega) -->
+  <!-- Rejected Parameters Re-Survey Section -->
   <div id="rejectedCard" class="card card-rej hidden">
     <h3 style="margin:0 0 10px;color:#9f1239;">❌ Rejected Parameters — Dubara Survey Karein</h3>
     <div id="rejectedContainer"></div>
@@ -70,17 +71,17 @@
     </div>
 
     <div class="card" id="gponCard">
-      <h3 style="margin:0 0 10px;">3. GPON Equipment Survey (Separate)</h3>
+      <h3 style="margin:0 0 10px;"><span class="type-pill">GPON Survey</span> GPON Equipment (Separate)</h3>
       <div id="gponContainer"></div>
     </div>
 
     <div class="card" id="apCard">
-      <h3 style="margin:0 0 10px;">4. Access Point Equipment Survey (Pole, AP, Solar, IP65 BOX, CCU, Battery)</h3>
+      <h3 style="margin:0 0 10px;"><span class="type-pill">Access Point Survey</span> Pole, AP, Solar, IP65 BOX, CCU, Battery</h3>
       <div id="apContainer"></div>
     </div>
 
     <div class="card" id="ftthCard">
-      <h3 style="margin:0 0 10px;">5. FTTH Subscribers Survey (1–5)</h3>
+      <h3 style="margin:0 0 10px;"><span class="type-pill">FTTH Subscriber Survey</span> Subscribers (1–5)</h3>
       <div id="ftthContainer"></div>
     </div>
 
@@ -187,7 +188,7 @@
   function renderFtthUI() {
     document.getElementById("ftthContainer").innerHTML = [1,2,3,4,5].map(i => `
       <div class="item-box" id="box_sub${i}">
-        <strong>Subscriber #${i}</strong>
+        <strong>Subscriber #${i} — <span id="sub${i}OrgTitle" style="color:#1e3a8a;"></span></strong>
         <div class="grid2" style="margin-top:8px;">
           <div><label>ID</label><input id="sub${i}Id" readonly></div>
           <div><label>Organisation</label><input id="sub${i}Org" readonly></div>
@@ -220,10 +221,14 @@
     card.classList.remove("hidden");
     document.getElementById("rejectedContainer").innerHTML = tasks.map((t, idx) => {
       const k = `rej_${idx}`;
+      const titleText = t.displayLabel || t.label;
       return `
       <div class="rej-box" id="wrap_${k}">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-          <strong>${t.gpName} (${t.district} / ${t.block}) — <span style="color:#be123c;">${t.label}</span></strong>
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;align-items:center;">
+          <div>
+            <span class="type-pill">${t.sectionType || "Survey"}</span>
+            <strong>${t.gpName} (${t.district} / ${t.block}) — <span style="color:#be123c;">${titleText}</span></strong>
+          </div>
           <span style="font-size:12px;background:#ffe4e6;color:#9f1239;padding:3px 8px;border-radius:6px;font-weight:700;">QC Rejected</span>
         </div>
         ${t.qcComment ? `<div style="font-size:12.5px;color:#9f1239;margin-top:6px;"><strong>QC Comment:</strong> ${t.qcComment}</div>` : ""}
@@ -238,7 +243,7 @@
           </div>
           <div id="${k}PhotoWrap" class="hidden">
             <label>Live Camera Photo</label>
-            <button type="button" class="btn btn-dark" onclick="openCamera('${k}', '${t.label}')">📷 Capture Photo</button>
+            <button type="button" class="btn btn-dark" onclick="openCamera('${k}', '${titleText}')">📷 Capture Photo</button>
             <div id="${k}PhotoStatus" style="font-size:12px;color:#059669;font-weight:700;margin-top:4px;"></div>
             <img id="${k}Preview" class="preview">
           </div>
@@ -398,6 +403,7 @@
       const orgVal = String(m[`ORGANISATION - TYPE ${i}`] || "").trim();
       document.getElementById(`sub${i}Id`).value = idVal;
       document.getElementById(`sub${i}Org`).value = orgVal;
+      document.getElementById(`sub${i}OrgTitle`).innerText = orgVal || "Not Available";
       document.getElementById(`box_sub${i}`).classList.toggle("hidden", currentGpMeta.hoFtthStatus === "NOT INSTALLED" || !orgVal);
     }
   }
